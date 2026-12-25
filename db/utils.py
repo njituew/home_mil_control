@@ -106,7 +106,17 @@ async def get_all_users():
 
 
 async def delete_user_by_telegram_id(telegram_id: int):
+    """Delete a user together with all their related data and admin rights."""
     async with AsyncSessionLocal() as session:
+        await session.execute(
+            delete(AlternativeLocation).where(
+                AlternativeLocation.telegram_id == telegram_id
+            )
+        )
+        await session.execute(
+            delete(TodayControl).where(TodayControl.telegram_id == telegram_id)
+        )
+        await session.execute(delete(Admin).where(Admin.telegram_id == telegram_id))
         await session.execute(delete(User).where(User.telegram_id == telegram_id))
         await session.commit()
 

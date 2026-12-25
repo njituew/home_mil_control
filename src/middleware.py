@@ -17,8 +17,6 @@ class RegistrationCheckMiddleware(BaseMiddleware):
             current_state = await state.get_state()
             if current_state in RegisterStates.__all_states_names__:
                 return await handler(event, data)
-            if await is_admin(event.from_user.id):
-                return await handler(event, data)
 
             await state.set_state(RegisterStates.waiting_for_surname)
             text = "Пройдите процесс регистрации перед отправкой сообщения.\nВведите вашу фамилию."
