@@ -4,6 +4,7 @@ from aiogram import F, Router
 from aiogram.fsm.context import FSMContext
 from aiogram.fsm.state import State, StatesGroup
 from aiogram.types import Message
+from sqlalchemy.exc import SQLAlchemyError
 
 from db.utils import get_user_by_telegram_id, update_user_home_location
 
@@ -34,7 +35,7 @@ async def process_new_home_location(message: Message, state: FSMContext):
         updated = await update_user_home_location(
             message.from_user.id, latitude, longitude
         )
-    except Exception as e:
+    except SQLAlchemyError as e:
         module_logger.error(
             f"Ошибка обновления домашней локации пользователя "
             f"{user.surname} ({user.telegram_id}): {e}"

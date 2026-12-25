@@ -1,6 +1,7 @@
 import logging
 
 from aiogram import Bot
+from aiogram.exceptions import TelegramAPIError
 from aiogram.types import BotCommand, BotCommandScopeChat
 
 from db.utils import get_admin_ids
@@ -15,7 +16,7 @@ async def set_commands(bot: Bot):
     ]
     try:
         await bot.set_my_commands(user_commands)
-    except Exception as e:
+    except TelegramAPIError as e:
         module_logger.error(f"Ошибка установки пользовательских команд: {e}")
 
     admin_commands = [
@@ -83,5 +84,5 @@ async def set_commands(bot: Bot):
             await bot.set_my_commands(
                 admin_commands, scope=BotCommandScopeChat(chat_id=admin)
             )
-    except Exception as e:
+    except TelegramAPIError as e:
         module_logger.error(f"Ошибка установки админских команд: {e}")

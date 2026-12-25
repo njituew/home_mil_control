@@ -26,6 +26,7 @@ import argparse
 import asyncio
 import json
 import sys
+from pathlib import Path
 
 from db.database import init_db
 from db.utils import add_admin, clear_admins, get_admin_ids
@@ -43,8 +44,10 @@ async def copy_admins_from_json_to_db(
     await init_db()
 
     try:
-        with open(json_file_path, "r") as file:
-            admins_data = json.load(file)
+        raw_json = await asyncio.to_thread(
+            Path(json_file_path).read_text, encoding="utf-8"
+        )
+        admins_data = json.loads(raw_json)
     except FileNotFoundError:
         print(f"Ошибка: файл '{json_file_path}' не найден.")
         sys.exit(1)

@@ -1,6 +1,7 @@
 import logging
 
 from aiogram import Bot
+from aiogram.exceptions import TelegramAPIError
 
 from db.utils import get_admin_ids, get_all_controls, get_all_users
 from src.reports import generate_report
@@ -16,7 +17,7 @@ async def send_reminder(bot: Bot):
             await bot.send_message(
                 user.telegram_id, "🚨 Отправьте свою геолокацию до 22:10."
             )
-        except Exception as e:
+        except TelegramAPIError as e:
             module_logger.error(f"Ошибка отправки пользователю {user.telegram_id}: {e}")
 
 
@@ -37,7 +38,7 @@ async def send_last_chance(bot: Bot):
             await bot.send_message(
                 user.telegram_id, "🚨 Осталось 5 минут чтобы отправить свою локацию."
             )
-        except Exception as e:
+        except TelegramAPIError as e:
             module_logger.error(f"Ошибка отправки пользователю {user.telegram_id}: {e}")
 
 
@@ -50,5 +51,5 @@ async def send_daily_report(bot: Bot):
     for admin_id in admins:
         try:
             await bot.send_message(admin_id, report)
-        except Exception as e:
+        except TelegramAPIError as e:
             module_logger.error(f"Ошибка отправки админу {admin_id}: {e}")

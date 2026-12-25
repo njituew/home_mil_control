@@ -2,6 +2,7 @@ import logging
 import re
 
 from aiogram import Router
+from aiogram.exceptions import TelegramAPIError
 from aiogram.filters import Command
 from aiogram.fsm.context import FSMContext
 from aiogram.fsm.storage.base import StorageKey
@@ -350,9 +351,9 @@ async def list_all_alt_locations(message: Message):
     users_by_id = {u.telegram_id: u for u in all_users}
 
     text = "Альтернативные локации:\n"
-    user_counter = 0
-    for user_id, locs in locations_by_user.items():
-        user_counter += 1
+    for user_counter, (user_id, locs) in enumerate(
+        locations_by_user.items(), start=1
+    ):
         user = users_by_id.get(user_id)
         if user:
             text += f"{user_counter}. {user.surname} ({user_id}):\n"
@@ -424,7 +425,7 @@ async def ping_all(message: Message):
         try:
             await message.bot.send_message(user.telegram_id, outgoing)
             count += 1
-        except Exception as e:
+        except TelegramAPIError as e:
             module_logger.error(
                 f"Ошибка отправки сообщения пользователю {user.telegram_id}: {e}"
             )
@@ -448,9 +449,7 @@ async def list_admins(message: Message):
     users_by_id = {u.telegram_id: u for u in all_users}
 
     text = "Администраторы:\n"
-    counter = 0
-    for a in admins:
-        counter += 1
+    for counter, a in enumerate(admins, start=1):
         user_admin = users_by_id.get(a.telegram_id)
         if not user_admin:
             text += (
@@ -696,15 +695,18 @@ async def change_home_cmd(message: Message, state: FSMContext):
             "Отправьте новую домашнюю геолокацию: кнопкой «Транслировать местоположение» "
             "или выберите точку на карте.",
         )
-    except Exception as e:
+    except TelegramAPIError as e:
         module_logger.error(
             f"Не удалось перевести пользователя {target_user.surname} ({target_id}) "
             f"в режим изменения домашней локации: {e}"
         )
         try:
             await target_state.clear()
-        except Exception:
-            pass
+        except Exception as clear_error:  # noqa: BLE001
+            module_logger.warning(
+                f"Не удалось сбросить состояние пользователя "
+                f"{target_user.surname} ({target_id}): {clear_error}"
+            )
         await message.answer(
             f"❌ Не удалось отправить сообщение пользователю "
             f"{target_user.surname} ({target_id}). Проверьте, что пользователь запускал бота."
