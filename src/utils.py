@@ -72,6 +72,10 @@ async def set_commands(bot: Bot):
         ),
         BotCommand(command="ping", description="Понг"),
         BotCommand(command="info", description="Откуда ноги растут"),
+        BotCommand(
+            command="change_home",
+            description="Перевести пользователя в режим смены домашней локации: <telegram_id|фамилия>",
+        ),
     ]
     try:
         admins = await get_admin_ids()

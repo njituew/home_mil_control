@@ -3,6 +3,8 @@ import re
 
 from aiogram import Router
 from aiogram.filters import Command
+from aiogram.fsm.context import FSMContext
+from aiogram.fsm.storage.base import StorageKey
 from aiogram.types import Message
 
 from db.utils import (
@@ -23,6 +25,7 @@ from db.utils import (
     is_admin,
     set_admin_alias,
 )
+from routers.home import UpdateHomeStates
 from src.address import get_address_by_coordinates
 from src.reports import generate_report
 
@@ -654,6 +657,67 @@ async def delete_admin_cmd(message: Message):
 
     await message.answer(
         f"✅ Пользователь {deleted_admin_id} удалён из администраторов."
+    )
+
+
+@router.message(Command("change_home"))
+async def change_home_cmd(message: Message, state: FSMContext):
+    """
+    Переводит указанного пользователя в режим изменения домашней локации
+    """
+
+    identifier = command_tail(message)
+    if not identifier:
+        await message.answer(
+            "Используйте команду в формате: /change_home <telegram_id|фамилия>"
+        )
+        return
+
+    admin = await get_user_by_telegram_id(message.from_user.id)
+    admin_label = admin_log_label(admin, message.from_user.id)
+    target_user = await resolve_user(identifier)
+    if not target_user:
+        await message.answer(f"❌ Пользователь '{identifier}' не найден в базе.")
+        return
+
+    target_id = target_user.telegram_id
+    target_key = StorageKey(
+        bot_id=state.key.bot_id,
+        chat_id=target_id,
+        user_id=target_id,
+    )
+    target_state = FSMContext(storage=state.storage, key=target_key)
+
+    try:
+        await target_state.set_state(UpdateHomeStates.waiting_for_location)
+        await message.bot.send_message(
+            target_id,
+            "Администратор запросил изменение вашей домашней локации. "
+            "Отправьте новую домашнюю геолокацию: кнопкой «Транслировать местоположение» "
+            "или выберите точку на карте.",
+        )
+    except Exception as e:
+        module_logger.error(
+            f"Не удалось перевести пользователя {target_user.surname} ({target_id}) "
+            f"в режим изменения домашней локации: {e}"
+        )
+        try:
+            await target_state.clear()
+        except Exception:
+            pass
+        await message.answer(
+            f"❌ Не удалось отправить сообщение пользователю "
+            f"{target_user.surname} ({target_id}). Проверьте, что пользователь запускал бота."
+        )
+        return
+
+    module_logger.info(
+        f"Админ {admin_label} перевёл пользователя "
+        f"{target_user.surname} ({target_id}) в режим изменения домашней локации."
+    )
+    await message.answer(
+        f"✅ Пользователь {target_user.surname} ({target_id}) "
+        f"переведён в режим изменения домашней локации."
     )
 
 

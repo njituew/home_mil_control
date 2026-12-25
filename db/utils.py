@@ -99,6 +99,23 @@ async def add_user(
         return True
 
 
+async def update_user_home_location(
+    telegram_id: int, latitude: float, longitude: float
+) -> bool:
+    """Update a user's home coordinates. Returns False if the user does not exist."""
+    async with AsyncSessionLocal() as session:
+        result = await session.execute(
+            select(User).where(User.telegram_id == telegram_id)
+        )
+        user = result.scalar_one_or_none()
+        if not user:
+            return False
+        user.home_latitude = latitude
+        user.home_longitude = longitude
+        await session.commit()
+        return True
+
+
 async def get_all_users():
     async with AsyncSessionLocal() as session:
         result = await session.execute(select(User))
