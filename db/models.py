@@ -1,4 +1,4 @@
-from sqlalchemy import Boolean, Column, Float, Integer, String
+from sqlalchemy import Column, Float, Integer, String
 
 from db.database import Base
 
@@ -34,11 +34,3 @@ class AlternativeLocation(Base):
     latitude = Column(Float, nullable=False)
     longitude = Column(Float, nullable=False)
     comment = Column(String, nullable=False)
-
-
-class Questionnaire(Base):
-    __tablename__ = "questionnaire"
-    id = Column(Integer, primary_key=True, index=True)
-    telegram_id = Column(Integer, unique=True, index=True)
-    surname = Column(String)
-    will_feed = Column(Boolean, nullable=False)
