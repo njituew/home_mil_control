@@ -1,4 +1,5 @@
 import logging
+import re
 
 from aiogram import Router
 from aiogram.filters import Command
@@ -29,12 +30,40 @@ module_logger = logging.getLogger(__name__)
 
 router = Router()
 
+ADD_ALT_PATTERN = re.compile(
+    r"^(?P<identifier>.+?)\s+"
+    r"(?P<latitude>[+-]?(?:\d+(?:\.\d*)?|\.\d+))\s+"
+    r"(?P<longitude>[+-]?(?:\d+(?:\.\d*)?|\.\d+))"
+    r"(?:\s+(?P<comment>.+))?$"
+)
+
+
+def command_tail(message: Message) -> str | None:
+    """Return everything after the command, or None when the argument is missing."""
+    parts = (message.text or "").split(maxsplit=1)
+    if len(parts) != 2:
+        return None
+    tail = parts[1].strip()
+    return tail or None
+
 
 async def resolve_user(identifier: str):
     """Resolve a user by Telegram ID (digits) or surname."""
+    identifier = identifier.strip()
     if identifier.isdigit():
         return await get_user_by_telegram_id(int(identifier))
     return await get_user_by_surname(identifier)
+
+
+async def resolve_target_id(identifier: str) -> int | None:
+    """Resolve a Telegram ID from digits or a registered user's surname."""
+    identifier = identifier.strip()
+    if not identifier:
+        return None
+    if identifier.isdigit():
+        return int(identifier)
+    user = await get_user_by_surname(identifier)
+    return user.telegram_id if user else None
 
 
 def admin_log_label(admin, telegram_id: int) -> str:
@@ -78,21 +107,21 @@ async def user_info(message: Message):
     Отправляет информацию о пользователе по фамилии или telegram id
     """
 
-    args = message.text.split()
-    if len(args) != 2:
+    identifier = command_tail(message)
+    if not identifier:
         await message.answer(
-            "Отправьте команду в формате\n/user Фамилия\nили\n/user TelegramID"
+            "Отправьте команду в формате\n/user <фамилия>\nили\n/user <telegram_id>"
         )
         return
 
     admin = await get_user_by_telegram_id(message.from_user.id)
-    user = await resolve_user(args[1])
+    user = await resolve_user(identifier)
     if not user:
         module_logger.warning(
             f"Админ {admin.surname} ({admin.telegram_id}) "
-            f"запросил информацию о несуществующем пользователе {args[1]}."
+            f"запросил информацию о несуществующем пользователе {identifier}."
         )
-        await message.answer(f"❌ Пользователь '{args[1]}' не найден в базе.")
+        await message.answer(f"❌ Пользователь '{identifier}' не найден в базе.")
         return
 
     address = await get_address_by_coordinates(user.home_latitude, user.home_longitude)
@@ -103,7 +132,7 @@ async def user_info(message: Message):
     )
 
     module_logger.info(
-        f"Админ {admin.surname} ({admin.telegram_id}) запросил информацию по пользователю {args[1]}."
+        f"Админ {admin.surname} ({admin.telegram_id}) запросил информацию по пользователю {identifier}."
     )
 
     await message.answer(text)
@@ -115,22 +144,22 @@ async def delete_user(message: Message):
     Удаляет пользователя по telegram id
     """
 
-    args = message.text.split()
-    if len(args) != 2:
-        await message.answer("Используйте команду в формате: /delete <telegram_id>\nили /delete <фамилия>")
+    identifier = command_tail(message)
+    if not identifier:
+        await message.answer(
+            "Используйте команду в формате: /delete <telegram_id>\nили /delete <фамилия>"
+        )
         return
 
     admin = await get_user_by_telegram_id(message.from_user.id)
-    deleted_user = await resolve_user(args[1])
+    deleted_user = await resolve_user(identifier)
 
     if not deleted_user:
         module_logger.warning(
             f"Админ {admin.surname} ({admin.telegram_id}) "
-            f"попытался удалить несуществующего пользователя с Telegram ID {args[1]}."
+            f"попытался удалить несуществующего пользователя {identifier}."
         )
-        await message.answer(
-            f"❌ Пользователь с Telegram ID {args[1]} не найден в базе."
-        )
+        await message.answer(f"❌ Пользователь '{identifier}' не найден в базе.")
         return
 
     await delete_user_by_telegram_id(deleted_user.telegram_id)
@@ -175,22 +204,22 @@ async def show_control_report(message: Message):
 
 @router.message(Command("where_is"))
 async def where_is_user(message: Message):
-    args = message.text.split()
-    if len(args) != 2:
+    identifier = command_tail(message)
+    if not identifier:
         await message.answer(
             "Используйте формат: /where_is <telegram_id> или /where_is <фамилия>"
         )
         return
 
     admin = await get_user_by_telegram_id(message.from_user.id)
-    user = await resolve_user(args[1])
+    user = await resolve_user(identifier)
 
     if not user:
         module_logger.warning(
             f"Админ {admin.surname} ({admin.telegram_id}) "
-            f"запросил локацию несуществующего пользователя {args[1]}."
+            f"запросил локацию несуществующего пользователя {identifier}."
         )
-        await message.answer(f"❌ Пользователь '{args[1]}' не найден в базе.")
+        await message.answer(f"❌ Пользователь '{identifier}' не найден в базе.")
         return
 
     control = await get_today_control_by_id(user.telegram_id)
@@ -217,29 +246,27 @@ async def add_alt_location(message: Message):
     Добавляет альтернативную локацию для пользователя
     """
 
-    args = message.text.split(maxsplit=4)
-    if len(args) < 4:
+    tail = command_tail(message)
+    match = ADD_ALT_PATTERN.match(tail) if tail else None
+    if not match:
         await message.answer(
             "Используй формат:\n/add_alt <telegram_id|фамилия> <latitude> <longitude> [комментарий]"
         )
         return
 
-    try:
-        latitude = float(args[2])
-        longitude = float(args[3])
-        comment = " ".join(args[4:])
-    except ValueError:
-        await message.answer("Некорректные параметры. Проверьте формат чисел.")
-        return
+    identifier = match.group("identifier").strip()
+    latitude = float(match.group("latitude"))
+    longitude = float(match.group("longitude"))
+    comment = (match.group("comment") or "").strip()
 
     admin = await get_user_by_telegram_id(message.from_user.id)
-    user = await resolve_user(args[1])
+    user = await resolve_user(identifier)
     if not user:
         module_logger.warning(
             f"Админ {admin.surname} ({admin.telegram_id}) "
-            f"попытался добавить локацию несуществующему пользователю {args[1]}."
+            f"попытался добавить локацию несуществующему пользователю {identifier}."
         )
-        await message.answer(f"❌ Пользователь '{args[1]}' не найден в базе.")
+        await message.answer(f"❌ Пользователь '{identifier}' не найден в базе.")
         return
 
     await add_alternative_location(user.telegram_id, latitude, longitude, comment)
@@ -259,17 +286,17 @@ async def list_alt_locations(message: Message):
     Отправляет альтернативные локации пользователя
     """
 
-    args = message.text.split()
-    if len(args) != 2:
+    identifier = command_tail(message)
+    if not identifier:
         await message.answer(
             "Используйте формат: /user_alt <telegram_id> или /user_alt <фамилия>"
         )
         return
 
     admin = await get_user_by_telegram_id(message.from_user.id)
-    user = await resolve_user(args[1])
+    user = await resolve_user(identifier)
     if not user:
-        await message.answer(f"❌ Пользователь '{args[1]}' не найден в базе.")
+        await message.answer(f"❌ Пользователь '{identifier}' не найден в базе.")
         return
 
     locations = await get_alternative_locations(user.telegram_id)
@@ -445,20 +472,36 @@ async def list_admins(message: Message):
 @router.message(Command("add_admin"))
 async def add_admin_cmd(message: Message):
     """
-    Добавляет администратора по telegram id (опционально с алиасом)
+    Добавляет администратора по telegram id или фамилии (опционально с алиасом)
     """
 
-    args = message.text.split()
-    if len(args) not in (2, 3) or not args[1].isdigit():
+    tail = command_tail(message)
+    if not tail:
         await message.answer(
-            "Используйте команду в формате: /add_admin <telegram_id> [алиас]"
+            "Используйте команду в формате: /add_admin <telegram_id|фамилия> [алиас]"
         )
         return
 
     admin = await get_user_by_telegram_id(message.from_user.id)
     admin_label = admin_log_label(admin, message.from_user.id)
-    new_admin_id = int(args[1])
-    alias = args[2].strip() if len(args) == 3 else None
+
+    new_admin_id = await resolve_target_id(tail)
+    alias = None
+    if new_admin_id is None:
+        # Алиас — одно слово в конце, перед ним может быть фамилия с пробелом
+        parts = tail.rsplit(maxsplit=1)
+        if len(parts) == 2:
+            candidate_id = await resolve_target_id(parts[0])
+            if candidate_id is not None:
+                new_admin_id = candidate_id
+                alias = parts[1].strip()
+
+    if new_admin_id is None:
+        await message.answer(
+            f"❌ Пользователь '{tail}' не найден в базе.\n"
+            "Используйте формат: /add_admin <telegram_id|фамилия> [алиас]"
+        )
+        return
 
     if await is_admin(new_admin_id):
         module_logger.warning(
@@ -490,15 +533,26 @@ async def add_alias_cmd(message: Message):
     Устанавливает алиас администратора для подписи массовых сообщений
     """
 
-    args = message.text.split()
-    if len(args) != 3 or not args[1].isdigit():
-        await message.answer("Используйте формат: /add_alias <telegram_id> <алиас>")
+    tail = command_tail(message)
+    parts = tail.rsplit(maxsplit=1) if tail else []
+    if len(parts) != 2 or not parts[0].strip() or not parts[1].strip():
+        await message.answer(
+            "Используйте формат: /add_alias <telegram_id|фамилия> <алиас>"
+        )
         return
 
+    identifier = parts[0].strip()
+    alias = parts[1].strip()
     admin = await get_user_by_telegram_id(message.from_user.id)
     admin_label = admin_log_label(admin, message.from_user.id)
-    target_id = int(args[1])
-    alias = args[2].strip()
+
+    target_id = await resolve_target_id(identifier)
+    if target_id is None:
+        await message.answer(
+            f"❌ Пользователь '{identifier}' не найден в базе.\n"
+            "Используйте формат: /add_alias <telegram_id|фамилия> <алиас>"
+        )
+        return
 
     updated = await set_admin_alias(target_id, alias)
     if not updated:
@@ -523,14 +577,23 @@ async def remove_alias_cmd(message: Message):
     Удаляет алиас администратора
     """
 
-    args = message.text.split()
-    if len(args) != 2 or not args[1].isdigit():
-        await message.answer("Используйте формат: /remove_alias <telegram_id>")
+    identifier = command_tail(message)
+    if not identifier:
+        await message.answer(
+            "Используйте формат: /remove_alias <telegram_id|фамилия>"
+        )
         return
 
     admin = await get_user_by_telegram_id(message.from_user.id)
     admin_label = admin_log_label(admin, message.from_user.id)
-    target_id = int(args[1])
+
+    target_id = await resolve_target_id(identifier)
+    if target_id is None:
+        await message.answer(
+            f"❌ Пользователь '{identifier}' не найден в базе.\n"
+            "Используйте формат: /remove_alias <telegram_id|фамилия>"
+        )
+        return
 
     updated = await set_admin_alias(target_id, None)
     if not updated:
@@ -552,19 +615,26 @@ async def remove_alias_cmd(message: Message):
 @router.message(Command("delete_admin"))
 async def delete_admin_cmd(message: Message):
     """
-    Удаляет администратора по telegram id
+    Удаляет администратора по telegram id или фамилии
     """
 
-    args = message.text.split()
-    if len(args) != 2 or not args[1].isdigit():
+    identifier = command_tail(message)
+    if not identifier:
         await message.answer(
-            "Используйте команду в формате: /delete_admin <telegram_id>"
+            "Используйте команду в формате: /delete_admin <telegram_id|фамилия>"
         )
         return
 
     admin = await get_user_by_telegram_id(message.from_user.id)
     admin_label = admin_log_label(admin, message.from_user.id)
-    deleted_admin_id = int(args[1])
+
+    deleted_admin_id = await resolve_target_id(identifier)
+    if deleted_admin_id is None:
+        await message.answer(
+            f"❌ Пользователь '{identifier}' не найден в базе.\n"
+            "Используйте формат: /delete_admin <telegram_id|фамилия>"
+        )
+        return
 
     if not await is_admin(deleted_admin_id):
         module_logger.warning(

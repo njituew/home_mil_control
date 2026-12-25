@@ -8,6 +8,7 @@ from aiogram.types import Message
 
 from db.utils import (
     add_user,
+    clean_surname,
     is_surname_taken,
     is_user_registered,
 )
@@ -37,7 +38,10 @@ async def cmd_start(message: Message, state: FSMContext):
 
 @router.message(RegisterStates.waiting_for_surname)
 async def process_surname(message: Message, state: FSMContext):
-    surname = message.text.strip()
+    surname = clean_surname(message.text)
+    if not surname:
+        await message.answer("Введите вашу фамилию текстом.")
+        return
     if await is_surname_taken(surname):
         await message.answer(
             f"Фамилия '{surname}' уже занята.\n"
@@ -54,12 +58,25 @@ async def process_surname(message: Message, state: FSMContext):
 @router.message(RegisterStates.waiting_for_location, F.location)
 async def process_location(message: Message, state: FSMContext):
     user_data = await state.get_data()
-    await add_user(
+    surname = user_data.get("surname")
+    if not surname:
+        await message.answer("Введите вашу фамилию.")
+        await state.set_state(RegisterStates.waiting_for_surname)
+        return
+    # Повторяем проверку при сохранении: пока пользователь отправлял геолокацию,
+    # фамилию мог успеть занять кто-то другой.
+    if not await add_user(
         message.from_user.id,
-        user_data["surname"],
+        surname,
         message.location.latitude,
         message.location.longitude,
-    )
+    ):
+        await message.answer(
+            f"Фамилия '{surname}' уже занята.\n"
+            "Добавьте первую букву имени с точкой, например: Иванов А."
+        )
+        await state.set_state(RegisterStates.waiting_for_surname)
+        return
     await message.answer("Регистрация завершена.")
     module_logger.info(
         f"Зарегистрирован новый пользователь: "

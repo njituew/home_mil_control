@@ -24,7 +24,10 @@ async def set_commands(bot: Bot):
             command="user",
             description="Информация о пользователе по фамилии или Telegram ID",
         ),
-        BotCommand(command="delete", description="Удалить пользователя по Telegram ID"),
+        BotCommand(
+            command="delete",
+            description="Удалить пользователя: <telegram_id|фамилия>",
+        ),
         BotCommand(
             command="control", description="Посмотреть текущие отметки геолокации"
         ),
@@ -33,15 +36,15 @@ async def set_commands(bot: Bot):
         ),
         BotCommand(
             command="where_is",
-            description="Посмотреть последнюю локацию пользователя по Telegram ID",
+            description="Посмотреть последнюю локацию пользователя: <telegram_id|фамилия>",
         ),
         BotCommand(
             command="add_alt",
-            description="Добавить альтернативную локацию: <telegram_id> <latitude> <longitude> [комментарий]",
+            description="Добавить альтернативную локацию: <telegram_id|фамилия> <latitude> <longitude> [комментарий]",
         ),
         BotCommand(
             command="user_alt",
-            description="Альтернативные локации пользователя по Telegram ID",
+            description="Альтернативные локации пользователя: <telegram_id|фамилия>",
         ),
         BotCommand(command="all_alt", description="Все альтернативные локации"),
         BotCommand(
@@ -53,18 +56,19 @@ async def set_commands(bot: Bot):
         BotCommand(command="admins", description="Список администраторов"),
         BotCommand(
             command="add_admin",
-            description="Добавить администратора: <telegram_id> [алиас]",
+            description="Добавить администратора: <telegram_id|фамилия> [алиас]",
         ),
         BotCommand(
             command="add_alias",
-            description="Установить алиас администратора: <telegram_id> <алиас>",
+            description="Установить алиас администратора: <telegram_id|фамилия> <алиас>",
         ),
         BotCommand(
             command="remove_alias",
-            description="Удалить алиас администратора по Telegram ID",
+            description="Удалить алиас администратора: <telegram_id|фамилия>",
         ),
         BotCommand(
-            command="delete_admin", description="Удалить администратора по Telegram ID"
+            command="delete_admin",
+            description="Удалить администратора: <telegram_id|фамилия>",
         ),
         BotCommand(command="ping", description="Понг"),
         BotCommand(command="info", description="Откуда ноги растут"),

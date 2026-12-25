@@ -1,11 +1,21 @@
 import logging
 
-from sqlalchemy import delete, select
+from sqlalchemy import delete, select, text
 
 from db.database import AsyncSessionLocal
 from db.models import Admin, AlternativeLocation, TodayControl, User
 
 module_logger = logging.getLogger(__name__)
+
+
+def clean_surname(surname: str | None) -> str:
+    """Normalize whitespace in a surname while preserving its original casing."""
+    return " ".join((surname or "").replace("\u00a0", " ").split())
+
+
+def normalize_surname(surname: str | None) -> str:
+    """Case-insensitive key used when comparing surnames."""
+    return clean_surname(surname).casefold()
 
 
 # Users
@@ -18,9 +28,14 @@ async def is_user_registered(telegram_id: int) -> bool:
 
 
 async def is_surname_taken(surname: str) -> bool:
+    normalized = normalize_surname(surname)
+    if not normalized:
+        return False
     async with AsyncSessionLocal() as session:
-        result = await session.execute(select(User).where(User.surname == surname))
-        return result.scalar_one_or_none() is not None
+        result = await session.execute(select(User.surname))
+        return any(
+            normalize_surname(stored) == normalized for stored in result.scalars()
+        )
 
 
 async def get_user_by_telegram_id(telegram_id: int):
@@ -32,19 +47,47 @@ async def get_user_by_telegram_id(telegram_id: int):
 
 
 async def get_user_by_surname(surname: str):
-    async with AsyncSessionLocal() as session:
-        result = await session.execute(select(User).where(User.surname == surname))
-        return result.scalar_one_or_none()
+    cleaned = clean_surname(surname)
+    if not cleaned:
+        return None
+    users = await get_users_by_surname(cleaned)
+    if not users:
+        return None
+    exact = [user for user in users if user.surname == cleaned]
+    return exact[0] if exact else users[0]
 
 
 async def get_users_by_surname(surname: str):
+    normalized = normalize_surname(surname)
+    if not normalized:
+        return []
     async with AsyncSessionLocal() as session:
-        result = await session.execute(select(User).where(User.surname == surname))
-        return result.scalars().all()
+        result = await session.execute(select(User))
+        users = result.scalars().all()
+    return [user for user in users if normalize_surname(user.surname) == normalized]
 
 
-async def add_user(telegram_id: int, surname: str, latitude: float, longitude: float):
+async def add_user(
+    telegram_id: int, surname: str, latitude: float, longitude: float
+) -> bool:
+    """Create a user unless the surname (normalized) is already taken.
+
+    Returns True when the user was created and False when the surname is taken.
+    """
+    surname = clean_surname(surname)
+    normalized = normalize_surname(surname)
+    if not normalized:
+        return False
     async with AsyncSessionLocal() as session:
+        if session.get_bind().dialect.name == "sqlite":
+            # Serialize writers so the uniqueness check and insert are atomic.
+            await session.execute(text("BEGIN IMMEDIATE"))
+        result = await session.execute(select(User.surname))
+        if any(
+            normalize_surname(stored) == normalized for stored in result.scalars()
+        ):
+            await session.rollback()
+            return False
         user = User(
             telegram_id=telegram_id,
             surname=surname,
@@ -53,6 +96,7 @@ async def add_user(telegram_id: int, surname: str, latitude: float, longitude: f
         )
         session.add(user)
         await session.commit()
+        return True
 
 
 async def get_all_users():
@@ -167,7 +211,7 @@ async def clear_today_control():
 
 # AlternativeLocation
 async def add_alternative_location(
-    telegram_id: int, latitude: float, longitude: float, comment: str = None
+    telegram_id: int, latitude: float, longitude: float, comment: str | None = None
 ):
     """
     Добавляет альтернативную локацию пользователю.
