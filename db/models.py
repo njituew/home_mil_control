@@ -16,6 +16,7 @@ class Admin(Base):
     __tablename__ = "admins"
     id = Column(Integer, primary_key=True, index=True)
     telegram_id = Column(Integer, unique=True, index=True)
+    alias = Column(String, nullable=True)
 
 
 class TodayControl(Base):

@@ -1,6 +1,7 @@
 import os
 import re
 
+from sqlalchemy import inspect, text
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 from sqlalchemy.orm import declarative_base, sessionmaker
 
@@ -22,8 +23,16 @@ AsyncSessionLocal = sessionmaker(engine, class_=AsyncSession, expire_on_commit=F
 Base = declarative_base()
 
 
+def _migrate_db(sync_conn) -> None:
+    inspector = inspect(sync_conn)
+    columns = {col["name"] for col in inspector.get_columns("admins")}
+    if "alias" not in columns:
+        sync_conn.execute(text("ALTER TABLE admins ADD COLUMN alias VARCHAR"))
+
+
 async def init_db():
     from db import models  # noqa: F401
 
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
+        await conn.run_sync(_migrate_db)

@@ -11,6 +11,7 @@ from db.utils import (
     delete_admin_by_telegram_id,
     delete_alternative_location,
     delete_user_by_telegram_id,
+    get_admin_by_telegram_id,
     get_all_admins,
     get_all_alternative_locations,
     get_all_users,
@@ -19,6 +20,7 @@ from db.utils import (
     get_user_by_surname,
     get_user_by_telegram_id,
     is_admin,
+    set_admin_alias,
 )
 from src.address import get_address_by_coordinates
 from src.reports import generate_report
@@ -33,6 +35,13 @@ async def resolve_user(identifier: str):
     if identifier.isdigit():
         return await get_user_by_telegram_id(int(identifier))
     return await get_user_by_surname(identifier)
+
+
+def admin_log_label(admin, telegram_id: int) -> str:
+    """Return a readable admin label for logs even if the admin is not registered."""
+    if admin:
+        return f"{admin.surname} ({admin.telegram_id})"
+    return f"незарегистрированный админ ({telegram_id})"
 
 
 @router.message(Command("users"))
@@ -374,20 +383,24 @@ async def ping_all(message: Message):
         return
 
     text = args[1].strip()
+    admin = await get_user_by_telegram_id(message.from_user.id)
+    admin_row = await get_admin_by_telegram_id(message.from_user.id)
+    alias = admin_row.alias if admin_row else None
+    outgoing = f"{alias}:\n\n{text}" if alias else text
+
     users = await get_all_users()
     count = 0
     for user in users:
         try:
-            await message.bot.send_message(user.telegram_id, text)
+            await message.bot.send_message(user.telegram_id, outgoing)
             count += 1
         except Exception as e:
             module_logger.error(
                 f"Ошибка отправки сообщения пользователю {user.telegram_id}: {e}"
             )
 
-    admin = await get_user_by_telegram_id(message.from_user.id)
     module_logger.info(
-        f"Админ {admin.surname} ({admin.telegram_id}) отправил массовое сообщение '{text}' {count} пользователям."
+        f"Админ {admin_log_label(admin, message.from_user.id)} отправил массовое сообщение '{text}' {count} пользователям."
     )
     await message.answer(f"Сообщение отправлено {count} пользователям.")
 
@@ -411,17 +424,19 @@ async def list_admins(message: Message):
         user_admin = users_by_id.get(a.telegram_id)
         if not user_admin:
             text += (
-                f"{counter}. Незарегистрированный админ. Telegram ID: {a.telegram_id}\n"
+                f"{counter}. Незарегистрированный админ. "
+                f"Telegram ID: {a.telegram_id}, Алиас: {a.alias or '-'}\n"
             )
         else:
             text += (
                 f"{counter}. "
                 f"Фамилия: {user_admin.surname}, "
-                f"Telegram ID: {user_admin.telegram_id}\n"
+                f"Telegram ID: {user_admin.telegram_id}, "
+                f"Алиас: {a.alias or '-'}\n"
             )
 
     module_logger.info(
-        f"Админ {admin.surname} ({admin.telegram_id}) запросил список администраторов."
+        f"Админ {admin_log_label(admin, message.from_user.id)} запросил список администраторов."
     )
 
     await message.answer(text)
@@ -430,20 +445,24 @@ async def list_admins(message: Message):
 @router.message(Command("add_admin"))
 async def add_admin_cmd(message: Message):
     """
-    Добавляет администратора по telegram id
+    Добавляет администратора по telegram id (опционально с алиасом)
     """
 
     args = message.text.split()
-    if len(args) != 2 or not args[1].isdigit():
-        await message.answer("Используйте команду в формате: /add_admin <telegram_id>")
+    if len(args) not in (2, 3) or not args[1].isdigit():
+        await message.answer(
+            "Используйте команду в формате: /add_admin <telegram_id> [алиас]"
+        )
         return
 
     admin = await get_user_by_telegram_id(message.from_user.id)
+    admin_label = admin_log_label(admin, message.from_user.id)
     new_admin_id = int(args[1])
+    alias = args[2].strip() if len(args) == 3 else None
 
     if await is_admin(new_admin_id):
         module_logger.warning(
-            f"Админ {admin.surname} ({admin.telegram_id}) попытался добавить "
+            f"Админ {admin_label} попытался добавить "
             f"админа {new_admin_id}, который уже является админом."
         )
         await message.answer(
@@ -451,14 +470,83 @@ async def add_admin_cmd(message: Message):
         )
         return
 
-    await add_admin(new_admin_id)
+    await add_admin(new_admin_id, alias)
 
     module_logger.info(
-        f"Админ {admin.surname} ({admin.telegram_id}) "
-        f"добавил нового администратора {new_admin_id}."
+        f"Админ {admin_label} добавил нового администратора {new_admin_id}."
     )
 
-    await message.answer(f"✅ Пользователь {new_admin_id} теперь администратор.")
+    if alias:
+        await message.answer(
+            f"✅ Пользователь {new_admin_id} теперь администратор. Алиас: {alias}"
+        )
+    else:
+        await message.answer(f"✅ Пользователь {new_admin_id} теперь администратор.")
+
+
+@router.message(Command("add_alias"))
+async def add_alias_cmd(message: Message):
+    """
+    Устанавливает алиас администратора для подписи массовых сообщений
+    """
+
+    args = message.text.split()
+    if len(args) != 3 or not args[1].isdigit():
+        await message.answer("Используйте формат: /add_alias <telegram_id> <алиас>")
+        return
+
+    admin = await get_user_by_telegram_id(message.from_user.id)
+    admin_label = admin_log_label(admin, message.from_user.id)
+    target_id = int(args[1])
+    alias = args[2].strip()
+
+    updated = await set_admin_alias(target_id, alias)
+    if not updated:
+        module_logger.warning(
+            f"Админ {admin_label} попытался установить алиас "
+            f"для несуществующего администратора {target_id}."
+        )
+        await message.answer(
+            f"❌ Пользователь с Telegram ID {target_id} не является администратором."
+        )
+        return
+
+    module_logger.info(
+        f"Админ {admin_label} установил алиас '{alias}' для администратора {target_id}."
+    )
+    await message.answer(f"✅ Алиас для {target_id} установлен: {alias}")
+
+
+@router.message(Command("remove_alias"))
+async def remove_alias_cmd(message: Message):
+    """
+    Удаляет алиас администратора
+    """
+
+    args = message.text.split()
+    if len(args) != 2 or not args[1].isdigit():
+        await message.answer("Используйте формат: /remove_alias <telegram_id>")
+        return
+
+    admin = await get_user_by_telegram_id(message.from_user.id)
+    admin_label = admin_log_label(admin, message.from_user.id)
+    target_id = int(args[1])
+
+    updated = await set_admin_alias(target_id, None)
+    if not updated:
+        module_logger.warning(
+            f"Админ {admin_label} попытался удалить алиас "
+            f"у несуществующего администратора {target_id}."
+        )
+        await message.answer(
+            f"❌ Пользователь с Telegram ID {target_id} не является администратором."
+        )
+        return
+
+    module_logger.info(
+        f"Админ {admin_label} удалил алиас у администратора {target_id}."
+    )
+    await message.answer(f"✅ Алиас для {target_id} удалён.")
 
 
 @router.message(Command("delete_admin"))
@@ -475,11 +563,12 @@ async def delete_admin_cmd(message: Message):
         return
 
     admin = await get_user_by_telegram_id(message.from_user.id)
+    admin_label = admin_log_label(admin, message.from_user.id)
     deleted_admin_id = int(args[1])
 
     if not await is_admin(deleted_admin_id):
         module_logger.warning(
-            f"Админ {admin.surname} ({admin.telegram_id}) попытался удалить "
+            f"Админ {admin_label} попытался удалить "
             f"админа {deleted_admin_id}, который не является админом."
         )
         await message.answer(
@@ -490,8 +579,7 @@ async def delete_admin_cmd(message: Message):
     await delete_admin_by_telegram_id(deleted_admin_id)
 
     module_logger.info(
-        f"Админ {admin.surname} ({admin.telegram_id}) "
-        f"удалил администратора {deleted_admin_id}."
+        f"Админ {admin_label} удалил администратора {deleted_admin_id}."
     )
 
     await message.answer(

@@ -52,7 +52,16 @@ async def set_commands(bot: Bot):
         ),
         BotCommand(command="admins", description="Список администраторов"),
         BotCommand(
-            command="add_admin", description="Добавить администратора по Telegram ID"
+            command="add_admin",
+            description="Добавить администратора: <telegram_id> [алиас]",
+        ),
+        BotCommand(
+            command="add_alias",
+            description="Установить алиас администратора: <telegram_id> <алиас>",
+        ),
+        BotCommand(
+            command="remove_alias",
+            description="Удалить алиас администратора по Telegram ID",
         ),
         BotCommand(
             command="delete_admin", description="Удалить администратора по Telegram ID"

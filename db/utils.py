@@ -76,11 +76,33 @@ async def is_admin(telegram_id: int) -> bool:
         return result.scalar_one_or_none() is not None
 
 
-async def add_admin(telegram_id: int):
+async def add_admin(telegram_id: int, alias: str | None = None):
     async with AsyncSessionLocal() as session:
-        admin = Admin(telegram_id=telegram_id)
+        admin = Admin(telegram_id=telegram_id, alias=alias)
         session.add(admin)
         await session.commit()
+
+
+async def get_admin_by_telegram_id(telegram_id: int):
+    async with AsyncSessionLocal() as session:
+        result = await session.execute(
+            select(Admin).where(Admin.telegram_id == telegram_id)
+        )
+        return result.scalar_one_or_none()
+
+
+async def set_admin_alias(telegram_id: int, alias: str | None) -> bool:
+    """Set or clear an admin's alias. Returns False if the admin does not exist."""
+    async with AsyncSessionLocal() as session:
+        result = await session.execute(
+            select(Admin).where(Admin.telegram_id == telegram_id)
+        )
+        admin = result.scalar_one_or_none()
+        if not admin:
+            return False
+        admin.alias = alias
+        await session.commit()
+        return True
 
 
 async def get_admin_ids() -> list[int]:
