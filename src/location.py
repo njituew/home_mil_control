@@ -14,6 +14,8 @@ from src.exceptions import (
     NotLiveLocation,
 )
 
+module_logger = logging.getLogger(__name__)
+
 
 def haversine(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
     """
@@ -40,14 +42,14 @@ async def validate_location(user: User, message: Message) -> None:
     if not is_test_mode():
         # проверка, что сообщение не пересланное
         if message.forward_from or message.forward_from_chat:
-            logging.warning(
+            module_logger.warning(
                 f"Пользователь {user.surname} ({user.telegram_id}) попытался переслать локацию."
             )
             raise ForwardedMessage
 
         # проверка, что отправлена трансляция геопозиции
         if not getattr(message.location, "live_period", None):
-            logging.warning(
+            module_logger.warning(
                 f"Пользователь {user.surname} ({user.telegram_id}) попытался отправить точку на карте."
             )
             raise NotLiveLocation
@@ -55,16 +57,16 @@ async def validate_location(user: User, message: Message) -> None:
         # проверка времени
         now = datetime.now().time()
         if not (time(21, 40) <= now <= time(22, 10)):
-            logging.warning(
+            module_logger.warning(
                 f"Пользователь {user.surname} ({user.telegram_id}) попытался отправить геопозицию вне времени."
             )
             raise LocationTimeOut
     else:
-        logging.info(f"Проверка пропущена для {user.telegram_id}")
+        module_logger.info(f"Проверка пропущена для {user.telegram_id}")
 
     # проверка, есть ли уже отметка пользователя
     if await get_today_control_by_id(message.from_user.id):
-        logging.warning(
+        module_logger.warning(
             f"Пользователь {user.surname} ({user.telegram_id}) попытался отправить геолокацию повторно."
         )
         raise LocationAlreadyExists

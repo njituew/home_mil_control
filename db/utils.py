@@ -5,6 +5,8 @@ from sqlalchemy import delete, select
 from db.database import AsyncSessionLocal
 from db.models import Admin, AlternativeLocation, TodayControl, User
 
+module_logger = logging.getLogger(__name__)
+
 
 # Users
 async def is_user_registered(telegram_id: int) -> bool:
@@ -138,7 +140,7 @@ async def clear_today_control():
     async with AsyncSessionLocal() as session:
         await session.execute(delete(TodayControl))
         await session.commit()
-        logging.info("Таблица TodayControl очищена.")
+        module_logger.info("Таблица TodayControl очищена.")
 
 
 # AlternativeLocation

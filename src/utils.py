@@ -5,6 +5,8 @@ from aiogram.types import BotCommand, BotCommandScopeChat
 
 from db.utils import get_admin_ids
 
+module_logger = logging.getLogger(__name__)
+
 
 async def set_commands(bot: Bot):
     user_commands = [
@@ -14,7 +16,7 @@ async def set_commands(bot: Bot):
     try:
         await bot.set_my_commands(user_commands)
     except Exception as e:
-        logging.error(f"Ошибка установки пользовательских команд: {e}")
+        module_logger.error(f"Ошибка установки пользовательских команд: {e}")
 
     admin_commands = [
         BotCommand(command="users", description="Список пользователей"),
@@ -65,4 +67,4 @@ async def set_commands(bot: Bot):
                 admin_commands, scope=BotCommandScopeChat(chat_id=admin)
             )
     except Exception as e:
-        logging.error(f"Ошибка установки админских команд: {e}")
+        module_logger.error(f"Ошибка установки админских команд: {e}")

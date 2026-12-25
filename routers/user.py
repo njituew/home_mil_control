@@ -17,6 +17,8 @@ from src.exceptions import (
 )
 from src.location import haversine, validate_location
 
+module_logger = logging.getLogger(__name__)
+
 router = Router()
 
 
@@ -63,12 +65,12 @@ async def control_location(message: Message, state: FSMContext) -> None:
     )
 
     if dist <= 250:
-        logging.info(
+        module_logger.info(
             f"Пользователь {user.surname} ({user.telegram_id}) отправил геопозицию и находится дома."
         )
         await message.answer("Вы находитесь дома. Отметка сохранена.")
     else:
-        logging.info(
+        module_logger.info(
             f"Пользователь {user.surname} ({user.telegram_id}) отправил геопозицию и находится не дома. "
             f"Расстояние: {dist:.2f} м. {message.location.latitude}, {message.location.longitude}"
         )
@@ -81,7 +83,7 @@ async def ping(message: Message):
     Проверка пульса.
     """
     user = await get_user_by_telegram_id(message.from_user.id)
-    logging.info(f"Пользователь {user.surname} ({user.telegram_id}) использовал /ping.")
+    module_logger.info(f"Пользователь {user.surname} ({user.telegram_id}) использовал /ping.")
     await message.answer("понг")
 
 
@@ -91,7 +93,7 @@ async def project_info(message: Message):
     GitHub 🥷
     """
     user = await get_user_by_telegram_id(message.from_user.id)
-    logging.info(f"Пользователь {user.surname} ({user.telegram_id}) использовал /info.")
+    module_logger.info(f"Пользователь {user.surname} ({user.telegram_id}) использовал /info.")
     await message.answer("GitHub:\nhttps://github.com/njituew/home_mil_control/")
 
 
@@ -101,7 +103,7 @@ async def another_message(message: Message):
     user_label = (
         f"{user.surname} ({user.telegram_id})" if user else str(message.from_user.id)
     )
-    logging.info(
+    module_logger.info(
         f"Необработанное сообщение от {user_label}: тип {message.content_type}"
     )
     await message.answer("🪖")

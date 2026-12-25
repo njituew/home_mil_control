@@ -23,6 +23,8 @@ from db.utils import (
 from src.address import get_address_by_coordinates
 from src.reports import generate_report
 
+module_logger = logging.getLogger(__name__)
+
 router = Router()
 
 
@@ -54,7 +56,7 @@ async def list_users(message: Message):
             f"Домашний адрес: {user.home_latitude}, {user.home_longitude}\n"
         )
 
-    logging.info(
+    module_logger.info(
         f"Админ {admin.surname} ({admin.telegram_id}) запросил список пользователей."
     )
 
@@ -77,7 +79,7 @@ async def user_info(message: Message):
     admin = await get_user_by_telegram_id(message.from_user.id)
     user = await resolve_user(args[1])
     if not user:
-        logging.warning(
+        module_logger.warning(
             f"Админ {admin.surname} ({admin.telegram_id}) "
             f"запросил информацию о несуществующем пользователе {args[1]}."
         )
@@ -91,7 +93,7 @@ async def user_info(message: Message):
         f"Домашний адрес: {address} ({user.home_latitude}, {user.home_longitude})"
     )
 
-    logging.info(
+    module_logger.info(
         f"Админ {admin.surname} ({admin.telegram_id}) запросил информацию по пользователю {args[1]}."
     )
 
@@ -113,7 +115,7 @@ async def delete_user(message: Message):
     deleted_user = await resolve_user(args[1])
 
     if not deleted_user:
-        logging.warning(
+        module_logger.warning(
             f"Админ {admin.surname} ({admin.telegram_id}) "
             f"попытался удалить несуществующего пользователя с Telegram ID {args[1]}."
         )
@@ -124,7 +126,7 @@ async def delete_user(message: Message):
 
     await delete_user_by_telegram_id(deleted_user.telegram_id)
 
-    logging.info(
+    module_logger.info(
         f"Админ {admin.surname} ({admin.telegram_id}) "
         f"удалил пользователя {deleted_user.surname} ({deleted_user.telegram_id})."
     )
@@ -142,7 +144,7 @@ async def clear_control(message: Message):
 
     await clear_today_control()
     admin = await get_user_by_telegram_id(message.from_user.id)
-    logging.info(
+    module_logger.info(
         f"Админ {admin.surname} ({admin.telegram_id}) очистил таблицу TodayControl."
     )
     await message.answer("Сегодняшние отметки успешно удалены.")
@@ -156,7 +158,7 @@ async def show_control_report(message: Message):
 
     report = await generate_report()
     admin = await get_user_by_telegram_id(message.from_user.id)
-    logging.info(
+    module_logger.info(
         f"Админ {admin.surname} ({admin.telegram_id}) запросил отчёт по TodayControl."
     )
     await message.answer(report)
@@ -175,7 +177,7 @@ async def where_is_user(message: Message):
     user = await resolve_user(args[1])
 
     if not user:
-        logging.warning(
+        module_logger.warning(
             f"Админ {admin.surname} ({admin.telegram_id}) "
             f"запросил локацию несуществующего пользователя {args[1]}."
         )
@@ -189,7 +191,7 @@ async def where_is_user(message: Message):
         )
         return
 
-    logging.info(
+    module_logger.info(
         f"Админ {admin.surname} ({admin.telegram_id}) запросил локацию "
         f"пользователя {user.surname} ({user.telegram_id})."
     )
@@ -224,7 +226,7 @@ async def add_alt_location(message: Message):
     admin = await get_user_by_telegram_id(message.from_user.id)
     user = await resolve_user(args[1])
     if not user:
-        logging.warning(
+        module_logger.warning(
             f"Админ {admin.surname} ({admin.telegram_id}) "
             f"попытался добавить локацию несуществующему пользователю {args[1]}."
         )
@@ -233,7 +235,7 @@ async def add_alt_location(message: Message):
 
     await add_alternative_location(user.telegram_id, latitude, longitude, comment)
 
-    logging.info(
+    module_logger.info(
         f"Админ {admin.surname} ({admin.telegram_id}) "
         f"добавил альтернативную локацию для пользователя {user.surname} ({user.telegram_id})."
     )
@@ -275,7 +277,7 @@ async def list_alt_locations(message: Message):
             f"| Комментарий: {loc.comment or '-'}\n"
         )
 
-    logging.info(
+    module_logger.info(
         f"Админ {admin.surname} ({admin.telegram_id}) "
         f"запросил альтернативные локации пользователя {user.surname} ({user.telegram_id})."
     )
@@ -289,7 +291,7 @@ async def list_all_alt_locations(message: Message):
     """
 
     admin = await get_user_by_telegram_id(message.from_user.id)
-    logging.info(
+    module_logger.info(
         f"Админ {admin.surname} ({admin.telegram_id}) "
         f"запросил все альтернативные локации."
     )
@@ -345,7 +347,7 @@ async def delete_alt_location_cmd(message: Message):
     admin = await get_user_by_telegram_id(message.from_user.id)
 
     if not deleted:
-        logging.warning(
+        module_logger.warning(
             f"Админ {admin.surname} ({admin.telegram_id}) попытался удалить "
             f"несуществующую альтернативную локацию {location_id}."
         )
@@ -354,7 +356,7 @@ async def delete_alt_location_cmd(message: Message):
         )
         return
 
-    logging.info(
+    module_logger.info(
         f"Админ {admin.surname} ({admin.telegram_id}) удалил альтернативную локацию {location_id}."
     )
     await message.answer(f"🗑️ Альтернативная локация {location_id} удалена.")
@@ -379,12 +381,12 @@ async def ping_all(message: Message):
             await message.bot.send_message(user.telegram_id, text)
             count += 1
         except Exception as e:
-            logging.error(
+            module_logger.error(
                 f"Ошибка отправки сообщения пользователю {user.telegram_id}: {e}"
             )
 
     admin = await get_user_by_telegram_id(message.from_user.id)
-    logging.info(
+    module_logger.info(
         f"Админ {admin.surname} ({admin.telegram_id}) отправил массовое сообщение '{text}' {count} пользователям."
     )
     await message.answer(f"Сообщение отправлено {count} пользователям.")
@@ -418,7 +420,7 @@ async def list_admins(message: Message):
                 f"Telegram ID: {user_admin.telegram_id}\n"
             )
 
-    logging.info(
+    module_logger.info(
         f"Админ {admin.surname} ({admin.telegram_id}) запросил список администраторов."
     )
 
@@ -440,7 +442,7 @@ async def add_admin_cmd(message: Message):
     new_admin_id = int(args[1])
 
     if await is_admin(new_admin_id):
-        logging.warning(
+        module_logger.warning(
             f"Админ {admin.surname} ({admin.telegram_id}) попытался добавить "
             f"админа {new_admin_id}, который уже является админом."
         )
@@ -451,7 +453,7 @@ async def add_admin_cmd(message: Message):
 
     await add_admin(new_admin_id)
 
-    logging.info(
+    module_logger.info(
         f"Админ {admin.surname} ({admin.telegram_id}) "
         f"добавил нового администратора {new_admin_id}."
     )
@@ -476,7 +478,7 @@ async def delete_admin_cmd(message: Message):
     deleted_admin_id = int(args[1])
 
     if not await is_admin(deleted_admin_id):
-        logging.warning(
+        module_logger.warning(
             f"Админ {admin.surname} ({admin.telegram_id}) попытался удалить "
             f"админа {deleted_admin_id}, который не является админом."
         )
@@ -487,7 +489,7 @@ async def delete_admin_cmd(message: Message):
 
     await delete_admin_by_telegram_id(deleted_admin_id)
 
-    logging.info(
+    module_logger.info(
         f"Админ {admin.surname} ({admin.telegram_id}) "
         f"удалил администратора {deleted_admin_id}."
     )

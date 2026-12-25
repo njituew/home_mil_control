@@ -7,6 +7,8 @@ from aiogram.types import CallbackQuery, Message
 from db.utils import get_user_by_telegram_id, is_admin, is_user_registered
 from routers.registration import RegisterStates
 
+module_logger = logging.getLogger(__name__)
+
 
 class RegistrationCheckMiddleware(BaseMiddleware):
     async def __call__(self, handler, event, data):
@@ -39,7 +41,7 @@ class AdminCheckMiddleware(BaseMiddleware):
             elif isinstance(event, CallbackQuery):
                 await event.message.answer("У вас нет прав для этой команды.")
                 await event.answer()
-            logging.warning(
+            module_logger.warning(
                 f"Пользователь {user.surname if user else event.from_user.id} "
                 f"({event.from_user.id}) пытался использовать админскую команду."
             )

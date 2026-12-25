@@ -5,9 +5,11 @@ from aiogram import Bot
 from db.utils import get_admin_ids, get_all_controls, get_all_users
 from src.reports import generate_report
 
+module_logger = logging.getLogger(__name__)
+
 
 async def send_reminder(bot: Bot):
-    logging.info("Рассылка напоминаний пользователям")
+    module_logger.info("Рассылка напоминаний пользователям")
     users = await get_all_users()
     for user in users:
         try:
@@ -15,11 +17,11 @@ async def send_reminder(bot: Bot):
                 user.telegram_id, "🚨 Отправьте свою геолокацию до 22:10."
             )
         except Exception as e:
-            logging.error(f"Ошибка отправки пользователю {user.telegram_id}: {e}")
+            module_logger.error(f"Ошибка отправки пользователю {user.telegram_id}: {e}")
 
 
 async def send_last_chance(bot: Bot):
-    logging.info("Отправка последнего предупреждения пользователям")
+    module_logger.info("Отправка последнего предупреждения пользователям")
 
     users = await get_all_users()
     controls = await get_all_controls()
@@ -36,11 +38,11 @@ async def send_last_chance(bot: Bot):
                 user.telegram_id, "🚨 Осталось 5 минут чтобы отправить свою локацию."
             )
         except Exception as e:
-            logging.error(f"Ошибка отправки пользователю {user.telegram_id}: {e}")
+            module_logger.error(f"Ошибка отправки пользователю {user.telegram_id}: {e}")
 
 
 async def send_daily_report(bot: Bot):
-    logging.info("Рассылка ежедневного отчёта администраторам")
+    module_logger.info("Рассылка ежедневного отчёта администраторам")
 
     admins = await get_admin_ids()
     report = await generate_report()
@@ -49,4 +51,4 @@ async def send_daily_report(bot: Bot):
         try:
             await bot.send_message(admin_id, report)
         except Exception as e:
-            logging.error(f"Ошибка отправки админу {admin_id}: {e}")
+            module_logger.error(f"Ошибка отправки админу {admin_id}: {e}")

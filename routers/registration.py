@@ -12,6 +12,8 @@ from db.utils import (
     is_user_registered,
 )
 
+module_logger = logging.getLogger(__name__)
+
 router = Router()
 
 
@@ -59,7 +61,7 @@ async def process_location(message: Message, state: FSMContext):
         message.location.longitude,
     )
     await message.answer("Регистрация завершена.")
-    logging.info(
+    module_logger.info(
         f"Зарегистрирован новый пользователь: "
         f"{message.from_user.id}, "
         f"{user_data['surname']}, "
